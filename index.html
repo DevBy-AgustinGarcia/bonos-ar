@@ -24,8 +24,8 @@
 }}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums;font-stretch:100%}
-.wrap{max-width:1320px;margin:0 auto;padding:28px 16px 48px;display:grid;gap:18px}
-.wrap>*,header>*{min-width:0}
+body>.wrap{max-width:1320px;margin:0 auto;padding:28px 16px 48px;display:grid;gap:18px}
+body>.wrap>*,header>*{min-width:0}
 @media (prefers-reduced-motion:no-preference){dialog#ficha[open]{animation:rise .18s ease-out}@keyframes rise{from{opacity:0;transform:translateY(8px)}}}
 
 /* Encabezado */
@@ -141,6 +141,14 @@ dialog#ficha::backdrop{background:rgba(14,24,38,.5)}
 .calc label{display:grid;gap:4px;font-size:12.5px;color:var(--muted)}
 .calc input{font:600 15px var(--sans);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 11px;width:200px}
 tr.tot td{font-weight:700;border-top:2px solid var(--fg)}
+.star{border:0;background:none;padding:0 6px 0 0;margin:0;font-size:15px;line-height:1;color:var(--line);cursor:pointer;vertical-align:-1px}
+.star:hover{color:var(--s2)}
+.star.on{color:var(--s2)}
+.fhead .star{font-size:22px;vertical-align:0}
+.fact{display:flex;gap:6px;align-items:center}
+.gl{border-bottom:1px dotted var(--muted);cursor:help}
+#tip{position:fixed;inset:auto;margin:0;border:0;max-width:min(300px,calc(100vw - 16px));padding:9px 11px;border-radius:9px;background:var(--fg);color:var(--bg);font:400 12.5px/1.45 var(--sans);font-stretch:100%;text-align:left;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.28)}
+pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font:13px/1.55 ui-monospace,Consolas,monospace;margin:4px 0 12px;white-space:pre}
 .hist{display:grid;gap:8px 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .err-box{color:var(--down);font-size:13px;margin-top:8px}
 </style>
@@ -157,6 +165,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--fg)}
       <label class="chk"><input type="checkbox" id="onlyVol"> Sólo con operaciones</label>
       <span id="espWrap"><select id="esp" aria-label="Especie de precio en dólares"><option value="usd">US$ MEP (D)</option><option value="ccl">US$ Cable (C)</option></select></span>
       <button id="refresh" type="button">Actualizar</button>
+      <button type="button" data-share title="Copia un link que abre esta misma vista">Copiar link</button>
     </div>
   </header>
 
@@ -192,6 +201,8 @@ tr.tot td{font-weight:700;border-top:2px solid var(--fg)}
   <div id="cal" hidden></div>
   <div id="esc" class="an1" hidden></div>
   <div id="cmp" class="an1" hidden></div>
+  <div id="dat" class="an1" hidden></div>
+  <div id="tip" popover="manual" role="tooltip"></div>
   <dialog id="ficha" aria-label="Ficha del bono"><div class="fbody"></div></dialog>
 
   <section class="notes">
@@ -206,6 +217,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--fg)}
 <script>
 const E = window.BondEngine, A = window.BondAnalysis;
 const SECTIONS = [
+  { id:'favoritos', fav:true, title:'Mis bonos', tir:'TIR', desc:'Los bonos que marcaste con ★. Se guardan en este navegador; la TIR de cada uno se lee en su propia sección.' },
   { id:'cer',    g:'CER',    title:'Ajustables por CER',  tir:'TIR real',      desc:'Capital ajustado por inflación (CER). La TIR es el rendimiento por encima de la inflación.' },
   { id:'tamar',  g:'TAMAR',  title:'Tasa TAMAR',          tir:'TEA proy.',     desc:'Pagan la tasa TAMAR de bancos privados (más un margen). La TIR supone que la TAMAR de hoy se mantiene.' },
   { id:'duales', g:'DUAL',   title:'Duales',              tir:'TEA proy.',     desc:'Pagan el máximo entre dos patas (tasa fija, TAMAR, CER o dólar). "Pata" indica cuál va ganando con los valores de hoy.' },
@@ -217,6 +229,7 @@ const SECTIONS = [
   { id:'escenarios', title:'Escenarios', view:'esc' },
   { id:'comparar', title:'Comparar', view:'cmp' },
   { id:'calendario', title:'Calendario', view:'cal' },
+  { id:'datos', title:'Datos', view:'dat' },
 ];
 let LAST = {}; // última vista calculada: filas, contexto y tabla visible (para CSV, ficha y calendario)
 let rpOficial = null;
@@ -260,6 +273,7 @@ async function load() {
     CAT = c; ust = u; tasas = t; quotes = Object.fromEntries(q.map(x => [x.symbol, x])); idx = i; lastOk = new Date();
     document.getElementById('err').textContent = '';
     render();
+    openPendingBono();
   } catch (e) {
     setStatus('err', 'Sin datos nuevos');
     document.getElementById('err').textContent = `No se pudieron leer los datos: ${e.message}. Se reintenta en el próximo ciclo.`;
@@ -284,6 +298,73 @@ function computeAll() {
   return { rows, ctx, settle };
 }
 
+/* ---------- Glosario (al pasar el mouse, enfocar o tocar) ---------- */
+const TIRTXT = 'Tasa interna de retorno: el rendimiento anual si comprás hoy al precio de mercado y llegás al vencimiento cobrando todos los pagos.';
+const GLOSS = {
+  'Bono': 'Ticker con el que cotiza en BYMA. Tocalo para ver la ficha completa.',
+  'Var.': 'Variación del precio en el día.',
+  'Días': 'Días que faltan hasta el vencimiento.', 'Días al vto.': 'Días que faltan hasta el vencimiento.',
+  'Precio': 'Precio de mercado por cada 100 de valor nominal. Incluye los intereses corridos.',
+  'Valor téc.': 'Valor técnico: capital que falta pagar más los intereses ya devengados (con el ajuste por CER o dólar si corresponde). Es lo que valdría el bono "a la par" hoy.',
+  'Valor técnico': 'Capital que falta pagar más los intereses ya devengados (con el ajuste por CER o dólar si corresponde). Es lo que valdría el bono "a la par" hoy.',
+  'Paridad': 'Precio ÷ valor técnico. Por debajo de 100% el bono cotiza con descuento; por encima, con premio.',
+  'TIR': TIRTXT,
+  'TIR real': 'Rendimiento por encima de la inflación: el capital se ajusta por CER, así que una TIR real de 8% significa inflación + 8% anual.',
+  'TIR US$': 'Rendimiento anual medido en dólares.',
+  'TEA': 'Tasa efectiva anual: lo que rinde en un año reinvirtiendo los intereses. Sirve para comparar plazos distintos.',
+  'TEA proy.': 'Tasa efectiva anual proyectada, suponiendo que la tasa variable de hoy (TAMAR, BADLAR u otra) se mantiene hasta el vencimiento.',
+  'TNA': 'Tasa nominal anual: no reinvierte los intereses, por eso es menor que la TEA.',
+  'TEM': 'Tasa efectiva mensual.',
+  'Dur. mod.': 'Duration modificada: cuánto cambia el precio, en %, si la tasa se mueve 1 punto. Con 2 años de duration, 1 punto más de tasa baja el precio cerca de 2%. Sirve también como plazo promedio.',
+  'Duration mod.': 'Cuánto cambia el precio, en %, si la tasa se mueve 1 punto. Con 2 años de duration, 1 punto más de tasa baja el precio cerca de 2%.',
+  'Pata': 'En los duales, cuál de las dos tasas paga más con los valores de hoy.',
+  'Cupón': 'Tasa de interés anual que paga el bono sobre el capital.',
+  'Próx. pago': 'Fecha del próximo cobro de renta o amortización.',
+  'Monto': 'Lo que se cobra en el próximo pago por cada 100 de valor nominal.',
+  'Vol. $': 'Monto operado hoy. Si es 0, el precio puede estar desactualizado y la TIR no es confiable.',
+  'Especie': 'Código con el que cotiza: la terminada en D es el precio en dólares MEP y la C en dólares cable.',
+  'Base de cálculo': 'Convención para contar los días de intereses: 30/360 usa meses de 30 días; Act/365 usa los días reales.',
+  'MEP (AL30)': 'Dólar MEP: sale de comprar AL30 en pesos y venderlo en dólares.',
+  'CCL (GD30)': 'Contado con liquidación: igual que el MEP pero con GD30 en su versión cable, de modo que los dólares quedan afuera.',
+  'A3500': 'Tipo de cambio mayorista oficial que publica el BCRA (Comunicación A 3500). Es el que usan los bonos dollar linked.',
+  'TAMAR priv. TNA': 'Tasa de los depósitos a plazo fijo grandes de bancos privados. Es la referencia de los bonos TAMAR.',
+  'BADLAR priv. TNA': 'Tasa de los depósitos a plazo fijo de más de un millón de pesos en bancos privados.',
+  'CER (liquidación)': 'Coeficiente de Estabilización de Referencia: índice de inflación que ajusta el capital de los bonos CER, al día de liquidación.',
+  'Riesgo país': 'Sobretasa que paga la deuda argentina en dólares sobre los bonos del Tesoro de EE.UU., en puntos básicos (100 pb = 1%).',
+  'Riesgo país est.': 'Estimación propia: sobretasa promedio de los Globales sobre el Tesoro de EE.UU., en puntos básicos (100 pb = 1%).',
+};
+const g = l => GLOSS[l] ? `<span class="gl" data-g="${esc(l)}">${l}</span>` : l;
+const tipEl = document.getElementById('tip');
+function showTip(el) {
+  const t = GLOSS[el.dataset.g]; if (!t) return hideTip();
+  tipEl.textContent = t;
+  try { tipEl.showPopover(); } catch { return; }
+  const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  tipEl.style.top = (r.bottom + h + 12 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+}
+function hideTip() { try { tipEl.hidePopover(); } catch {} }
+const tipTarget = e => e.target.closest?.('[data-g]') || e.target.querySelector?.(':scope > [data-g]');
+document.addEventListener('mouseover', e => { const el = tipTarget(e); el ? showTip(el) : hideTip(); });
+document.addEventListener('focusin', e => { const el = tipTarget(e); el ? showTip(el) : hideTip(); });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('click', e => { const el = e.target.closest('[data-g]'); el ? showTip(el) : hideTip(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+window.addEventListener('scroll', hideTip, true);
+
+/* ---------- Favoritos (se guardan en este navegador) ---------- */
+let FAVS = new Set();
+try { FAVS = new Set(JSON.parse(localStorage.getItem('favs') || '[]')); } catch {}
+const starBtn = tk => { const on = FAVS.has(tk); return `<button type="button" class="star${on ? ' on' : ''}" data-fav="${esc(tk)}" aria-pressed="${on}" aria-label="${on ? 'Quitar de' : 'Agregar a'} Mis bonos: ${esc(tk)}" title="${on ? 'Quitar de' : 'Agregar a'} Mis bonos">★</button>`; };
+document.addEventListener('click', e => {
+  const f = e.target.closest('[data-fav]'); if (!f) return;
+  const tk = f.dataset.fav; FAVS.has(tk) ? FAVS.delete(tk) : FAVS.add(tk);
+  try { localStorage.setItem('favs', JSON.stringify([...FAVS])); } catch {}
+  document.querySelectorAll('[data-fav]').forEach(b => { if (b.dataset.fav === tk) b.outerHTML = starBtn(tk); });
+  if (quotes && SECTIONS.find(x => x.id === tab)?.fav) render();   // en Mis bonos la fila tiene que desaparecer
+  else if (quotes) document.querySelectorAll('#tabs a[href="#favoritos"] span').forEach(sp => sp.textContent = FAVS.size);
+});
+
 /* ---------- Columnas por sección ---------- */
 function columns(sec) {
   const c = [['tk','Bono','l'],['name','Nombre','l'],['mat','Vto.'],['days','Días'],['price','Precio'],['chg','Var.'],['vt','Valor téc.'],['parity','Paridad'],['tir',sec.tir],['md','Dur. mod.']];
@@ -295,7 +376,7 @@ function columns(sec) {
 }
 function cell(r, k, sec) {
   switch (k) {
-    case 'tk': return `<td class="tk l"><button type="button" class="lnk" data-tk="${esc(r.tk)}">${esc(r.tk)}</button>${r.b.ok === false ? ` <span class="warn" title="${esc(r.b.notes || 'Condiciones incompletas')}">⚠</span>` : ''}</td>`;
+    case 'tk': return `<td class="tk l">${starBtn(r.tk)}<button type="button" class="lnk" data-tk="${esc(r.tk)}">${esc(r.tk)}</button>${r.b.ok === false ? ` <span class="warn" title="${esc(r.b.notes || 'Condiciones incompletas')}">⚠</span>` : ''}</td>`;
     case 'name': return `<td class="nm l" title="${esc(r.issuer)} · ${esc(r.sym || '')}">${esc(r.name)}</td>`;
     case 'mat': return `<td>${fdate(r.mat)}</td>`;
     case 'days': return `<td>${r.days ?? '—'}</td>`;
@@ -327,12 +408,13 @@ function render(stale) {
     ['CER (liquidación)', nf(ctx.cerLag(settle), 4)],
     rpOficial ? ['Riesgo país', nf(rpOficial.valor, 0) + ' pb', rpOficial.vivo ? `${rpOficial.var} · Ámbito` : `Cierre ${fdate(rpOficial.fecha)}`]
               : ['Riesgo país est.', nf(A.countryRisk(rows, ust).embi, 0) + ' pb', 'Estimado'],
-  ].map(([l,v,n]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="sub">${n}</div>` : ''}</div>`).join('');
+  ].map(([l,v,n]) => `<div class="kpi"><div class="l">${g(l)}</div><div class="v">${v}</div>${n ? `<div class="sub">${n}</div>` : ''}</div>`).join('');
 
   // Pestañas con cantidad de instrumentos
-  const tabLink = s => `<a href="#${s.id}" class="${s.id===tab?'on':''}"${s.id===tab?' aria-current="page"':''}>${s.title}${s.g ? `<span>${rows.filter(r => r.b.group === s.g).length}</span>` : ''}</a>`;
-  document.getElementById('tabs').innerHTML = `<div class="tg" aria-label="Bonos por tipo">${SECTIONS.filter(s => s.g).map(tabLink).join('')}</div>` +
-    `<div class="tg" aria-label="Herramientas">${SECTIONS.filter(s => !s.g).map(tabLink).join('')}</div>`;
+  const tabCount = s => s.fav ? FAVS.size : s.g ? rows.filter(r => r.b.group === s.g).length : null;
+  const tabLink = s => `<a href="#${s.id}" class="${s.id===tab?'on':''}"${s.id===tab?' aria-current="page"':''}>${s.fav ? '★ ' : ''}${s.title}${tabCount(s) != null ? `<span>${tabCount(s)}</span>` : ''}</a>`;
+  document.getElementById('tabs').innerHTML = `<div class="tg" aria-label="Bonos por tipo">${SECTIONS.filter(s => s.g || s.fav).map(tabLink).join('')}</div>` +
+    `<div class="tg" aria-label="Herramientas">${SECTIONS.filter(s => !s.g && !s.fav).map(tabLink).join('')}</div>`;
 
   const sec = SECTIONS.find(s => s.id === tab);
   const view = sec.view || 'bv';
@@ -342,7 +424,11 @@ function render(stale) {
   document.getElementById('cal').hidden = view !== 'cal';
   document.getElementById('esc').hidden = view !== 'esc';
   document.getElementById('cmp').hidden = view !== 'cmp';
-  document.getElementById('espWrap').hidden = !(sec.g === 'HD' || view !== 'bv');
+  document.getElementById('dat').hidden = view !== 'dat';
+  document.querySelector('.hero').hidden = view !== 'bv' || !!sec.fav;
+  document.getElementById('espWrap').hidden = !(sec.g === 'HD' || sec.fav || (view !== 'bv' && view !== 'dat'));
+  syncURL(); hideTip();
+  if (view === 'dat') return renderData();
   if (view === 'an') return renderAnalysis(rows, ctx);
   if (view === 'cal') return renderCalendar(rows);
   if (view === 'esc') return renderScenarios(rows, ctx, settle);
@@ -350,7 +436,7 @@ function render(stale) {
   document.getElementById('ptitle').textContent = `${sec.title}: ${sec.tir} según la duration`;
   document.getElementById('pdesc').textContent = sec.desc;
   const onlyVol = document.getElementById('onlyVol').checked;
-  const inSec = rows.filter(r => r.b.group === sec.g);
+  const inSec = sec.fav ? rows.filter(r => FAVS.has(r.tk)) : rows.filter(r => r.b.group === sec.g);
   ALLYEARS = [...new Set(rows.map(year).filter(Boolean))].sort((a,b) => a-b);
   const data = applyFilters(inSec).filter(r => !onlyVol || r.vol > 0);
   document.getElementById('fCount').textContent = `${data.length} de ${inSec.length}`;
@@ -358,7 +444,7 @@ function render(stale) {
   const cols = columns(sec);
   if (!cols.some(c => c[0] === sortKey)) sortKey = 'md';
   document.getElementById('thead').innerHTML = cols.map(([k,l,cls]) =>
-    `<th tabindex="0" data-k="${k}" class="${cls||''} ${k===sortKey?'sorted':''}">${l}${k===sortKey?(sortDir>0?' ▲':' ▼'):''}</th>`).join('');
+    `<th tabindex="0" data-k="${k}" class="${cls||''} ${k===sortKey?'sorted':''}">${g(l)}${k===sortKey?(sortDir>0?' ▲':' ▼'):''}</th>`).join('');
   const val = r => { const v = r[sortKey]; return v instanceof Date ? +v : v; };
   const sorted = [...data].sort((a,b) => { const x = val(a), y = val(b);
     if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
@@ -366,9 +452,9 @@ function render(stale) {
   LAST.sorted = sorted;
   document.getElementById('tbody').innerHTML = sorted.map(r =>
     `<tr class="${r.tir == null ? 'dim' : ''}">${cols.map(([k]) => cell(r, k, sec)).join('')}</tr>`).join('')
-    || `<tr><td class="l" colspan="${cols.length}">No hay instrumentos que cumplan los filtros en esta sección.</td></tr>`;
+    || `<tr><td class="l" colspan="${cols.length}">${sec.fav && !inSec.length ? 'Todavía no marcaste ningún bono. Tocá la ★ al lado de un ticker en cualquier sección y va a aparecer acá.' : 'No hay instrumentos que cumplan los filtros en esta sección.'}</td></tr>`;
 
-  drawChart(data.filter(r => r.tir != null && r.md != null && r.md > 0));
+  if (!sec.fav) drawChart(data.filter(r => r.tir != null && r.md != null && r.md > 0));
 }
 
 function drawChart(pts) {
@@ -611,10 +697,10 @@ function openFicha(tk) {
   const r = LAST.rows?.find(x => x.tk === tk); if (!r) return;
   FICHA = r;
   const b = r.b, cur = r.unit === 'ARS' ? '$' : 'US$', dlg = document.getElementById('ficha');
-  const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const kv = (k, v) => `<div><dt>${g(k)}</dt><dd>${v}</dd></div>`;
   dlg.querySelector('.fbody').innerHTML = `
-    <div class="fhead"><div><h2>${esc(b.tk)} <span class="tag">${esc(groupTitle(b.group))}</span></h2><div class="sub">${esc(b.name)} · ${esc(b.issuer)}</div></div>
-      <button type="button" class="x" aria-label="Cerrar" onclick="this.closest('dialog').close()">✕</button></div>
+    <div class="fhead"><div><h2>${starBtn(b.tk)}${esc(b.tk)} <span class="tag">${esc(groupTitle(b.group))}</span></h2><div class="sub">${esc(b.name)} · ${esc(b.issuer)}</div></div>
+      <div class="fact"><button type="button" data-share>Copiar link</button><button type="button" class="x" aria-label="Cerrar" onclick="this.closest('dialog').close()">✕</button></div></div>
     ${b.ok === false ? `<p class="warn">⚠ ${esc(b.notes || 'Condiciones incompletas o supuestas')}</p>` : ''}
     <dl class="kv">
       ${kv('Precio', `${cur} ${nf(r.price)}`)}${kv('Valor técnico', nf(r.vt))}${kv('Paridad', pct(r.parity, 1))}
@@ -636,6 +722,7 @@ function openFicha(tk) {
   if (!dlg.open) dlg.showModal();
   if (r.flows) calcFicha();
   renderHist(r);
+  syncURL();
 }
 function calcFicha() {
   const r = FICHA; if (!r?.flows) return;
@@ -728,6 +815,53 @@ function sensTable(r) {
     ['Variación', x => x.b === 0 ? '—' : `<span class="${x.chg >= 0 ? 'up' : 'down'}">${x.chg >= 0 ? '+' : ''}${pct(x.chg)}</span>`]], rows)}`;
 }
 
+/* ---------- Pestaña Datos ---------- */
+function renderData() {
+  const base = location.hostname === 'localhost' || location.protocol === 'file:' ? 'https://devby-agustingarcia.github.io/bonos-ar/' : new URL('.', location.href).href;
+  const d = new Date(), ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const files = [
+    ['data/latest.json', 'Todos los bonos de hoy con precio, TIR, duration, paridad, próximo pago y volumen. El mejor punto de partida.'],
+    ['data/latest.csv', 'Lo mismo en CSV (coma como separador y punto decimal), listo para Excel, Google Sheets o pandas.'],
+    [`data/history/${ym}.csv`, 'Historial del mes: una foto de TIR, precio, duration, paridad y volumen de cada bono en cada actualización (otro archivo por mes).'],
+    ['data/indices.json', 'Series del BCRA: CER, TAMAR, BADLAR, dólar A3500, inflación, REM, pases a 1 día y plazo fijo a 30 días.'],
+    ['data/tasas.json', 'Plazo fijo por banco y fondos de dinero (money market), con su historial de cuota parte.'],
+    ['data/ust.json', 'Curva de rendimientos del Tesoro de EE.UU., la base del riesgo país estimado.'],
+    ['data/quotes.json', 'Última copia de las cotizaciones de data912. Para precios en vivo conviene pedirlos directo a data912.com.'],
+    ['catalog.json', 'Condiciones de emisión de cada bono: cupones, amortizaciones, ajustes y fechas.'],
+  ].map(([f, desc]) => ({ f, desc, url: base + f }));
+  const fields = [
+    ['ticker, nombre, emisor', 'Identificación del bono y quién lo emite.'],
+    ['grupo', 'CER, TAMAR, DUAL, DL (dollar linked), HD (hard dólar), LETRAS u OTROS.'],
+    ['moneda_precio', 'ARS o USD: la moneda en que está expresado el precio.'],
+    ['precio, valor_tecnico', 'Por cada 100 de valor nominal original. El precio incluye los intereses corridos.'],
+    ['paridad', 'Precio ÷ valor técnico, en decimales (0,85 = 85%).'],
+    ['tir, tir_tipo', 'Rendimiento anual en decimales (0,15 = 15%). El tipo indica si es real (CER), en dólares o en pesos proyectada.'],
+    ['duration_mod, dias_al_vto', 'Duration modificada en años y días hasta el vencimiento.'],
+    ['variacion_dia, volumen', 'Variación diaria del precio en decimales y monto operado.'],
+    ['tna, tem, pata', 'Sólo en letras y bonos con tasa fija (tna, tem) y en duales (pata ganadora).'],
+    ['cupon_pct, proximo_pago, proximo_monto', 'Cupón anual en %, fecha y monto del próximo cobro.'],
+    ['generado, liquidacion', 'Momento en que se armó el archivo y fecha de liquidación usada para los cálculos.'],
+  ];
+  document.getElementById('dat').innerHTML = `<section class="panel">
+    <div class="phead"><h2>Datos abiertos</h2></div>
+    <p class="desc">Todo lo que muestra esta página está disponible como archivos públicos, para usarlos en tu planilla, tu script o tu propio sitio. No hace falta registrarse ni pedir clave, y el servidor admite pedidos desde cualquier página web.</p>
+    ${tbl([['Archivo', f => `<b>${esc(f.f)}</b><div class="sub">${esc(f.desc)}</div>`, 'l wrap'],
+           ['Link', f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">Abrir</a> · <button type="button" class="lnk" data-copy="${esc(f.url)}">Copiar link</button>`, 'l']], files)}
+    <h3>Cómo usarlos</h3>
+    <p class="desc">Google Sheets, en una celda (se refresca solo cada tanto):</p>
+    <pre class="code">=IMPORTDATA("${esc(base)}data/latest.csv")</pre>
+    <p class="desc">Python:</p>
+    <pre class="code">import pandas as pd
+df = pd.read_csv("${esc(base)}data/latest.csv")</pre>
+    <p class="desc">JavaScript:</p>
+    <pre class="code">const r = await fetch("${esc(base)}data/latest.json");
+const { bonos } = await r.json();</pre>
+    <h3>Campos de latest.json y latest.csv</h3>
+    ${tbl([['Campo', f => `<b>${esc(f[0])}</b>`, 'l'], ['Qué es', f => esc(f[1]), 'l wrap']], fields)}
+    <p class="desc">Los archivos se regeneran en cada actualización, varias veces por día hábil; cada uno indica cuándo se armó. Son datos de referencia, sin garantía de exactitud ni recomendación de inversión. Para operar, verificá siempre con tu broker.</p>
+  </section>`;
+}
+
 /* ---------- Pestaña Comparar ---------- */
 const CMP = { monto: 1000000, days: 90 };
 function renderCompare(rows, ctx, settle) {
@@ -806,12 +940,57 @@ document.getElementById('fTir').addEventListener('change', e => setF({ tir: e.ta
 let qT; document.getElementById('fQ').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => setF({ q: e.target.value }), 200); });
 document.getElementById('fClear').addEventListener('click', () => setF({ ...F0 }));
 
+/* ---------- Link compartible: la URL guarda pestaña, filtros, orden y bono abierto ---------- */
+// Formato: #cer?scope=nac&y1=2028&sort=tir&dir=-1&bono=AL30   (lo que no figura vuelve a su valor por defecto)
+let PENDING_BONO = null;
+function applyHash() {
+  const [t, qs = ''] = location.hash.slice(1).split('?'), p = new URLSearchParams(qs), dlg = document.getElementById('ficha');
+  if (SECTIONS.some(x => x.id === t)) tab = t;
+  if (qs) {   // un link compartido trae el estado completo
+    F = { ...F0, scope: ['nac', 'sub'].includes(p.get('scope')) ? p.get('scope') : 'all', issuer: p.get('issuer') || '', y0: p.get('y0') || '', y1: p.get('y1') || '', q: p.get('q') || '', tir: p.get('tir') === '1' };
+    sortKey = p.get('sort') || 'md'; sortDir = p.get('dir') === '-1' ? -1 : 1;
+    document.getElementById('onlyVol').checked = p.get('vol') === '1';
+    document.getElementById('esp').value = p.get('esp') === 'ccl' ? 'ccl' : 'usd';
+    if (!p.has('bono') && dlg.open) dlg.close();
+  }
+  PENDING_BONO = p.get('bono');
+}
+function openPendingBono() {
+  if (!PENDING_BONO) return;
+  const t = PENDING_BONO; PENDING_BONO = null;
+  if (LAST?.rows?.some(r => r.tk === t)) openFicha(t);
+}
+function syncURL() {
+  const sec = SECTIONS.find(x => x.id === tab), p = new URLSearchParams(), esp = document.getElementById('esp').value;
+  if (!sec.view) {
+    for (const k of ['scope', 'issuer', 'y0', 'y1', 'q']) if (F[k] && F[k] !== F0[k]) p.set(k, F[k]);
+    if (F.tir) p.set('tir', '1');
+    if (sortKey !== 'md') p.set('sort', sortKey);
+    if (sortDir < 0) p.set('dir', '-1');
+    if (document.getElementById('onlyVol').checked) p.set('vol', '1');
+  }
+  if (esp !== 'usd') p.set('esp', esp);
+  const dlg = document.getElementById('ficha');
+  if (FICHA && dlg.open) p.set('bono', FICHA.tk);
+  const h = '#' + tab + (p.size ? '?' + p : '');
+  if (h !== location.hash) history.replaceState(null, '', h);
+}
+document.getElementById('ficha').addEventListener('close', syncURL);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-share],[data-copy]'); if (!b) return;
+  const text = b.dataset.copy || location.href;
+  b.dataset.o ??= b.textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Link copiado ✓'; setTimeout(() => b.textContent = b.dataset.o, 1600); }
+  catch { prompt('Copiá este link:', text); }
+});
+
 /* ---------- Eventos ---------- */
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (SECTIONS.some(s=>s.id===h)) { tab = h; try { localStorage.setItem('tab', tab); } catch {} quotes && render(); } });
+window.addEventListener('hashchange', () => { applyHash(); try { localStorage.setItem('tab', tab); } catch {} if (quotes) { render(); openPendingBono(); } });
 document.getElementById('thead').addEventListener('click', e => { const k = e.target.closest('th')?.dataset.k; if (!k) return; sortDir = k === sortKey ? -sortDir : 1; sortKey = k; render(); });
 document.getElementById('thead').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.click(); });
 for (const id of ['esp','onlyVol']) document.getElementById(id).addEventListener('change', () => quotes && render());
 document.getElementById('refresh').addEventListener('click', load);
+applyHash();
 load();
 setInterval(load, 15 * 60 * 1000);
 </script>

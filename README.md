@@ -32,3 +32,9 @@ Abrir http://localhost:8020. No necesita instalar nada (sólo Python 3).
 ## Trabajar en local
 
 `server.py` guarda sus datos en `.local/data/` (ignorado por git) y los sirve en lugar de `data/`, así no chocan con los que sube la tarea programada de GitHub.
+
+## Datos abiertos y links compartibles
+
+- `export.js` arma `data/latest.json` y `data/latest.csv` (todos los bonos de hoy) en cada actualización; la pestaña **Datos** del panel explica cada archivo y los campos.
+- La URL guarda pestaña, filtros, orden y bono abierto (`#hd?scope=nac&sort=tir&dir=-1&bono=AL30`); el botón **Copiar link** la copia.
+- **Mis bonos** (★) se guarda en el navegador de cada persona, no en el link.

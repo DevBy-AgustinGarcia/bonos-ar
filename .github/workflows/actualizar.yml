@@ -43,6 +43,9 @@ jobs:
         if: (github.event_name == 'schedule' && github.event.schedule != '0 9 * * *') || github.event_name == 'workflow_dispatch'
         run: node snapshot.js
 
+      - name: Exportar datos abiertos (latest.json y latest.csv)
+        run: node export.js
+
       - name: Guardar datos en el repo
         run: |
           git config user.name "github-actions[bot]"

@@ -13,16 +13,12 @@ const quotes = Object.fromEntries(read('data/quotes.json').map(q => [q.symbol, q
 
 const now = new Date(Date.now() - 3 * 3600e3); // hora AR
 const stamp = now.toISOString().slice(0, 16).replace('T', ' ');
-const settle = E.settlementDate(), ctx = E.makeContext(indices, settle);
 const r = (v, d) => v == null || !isFinite(v) ? '' : +v.toFixed(d);
 
 const lines = [];
-for (const b of catalog) {
-  const { q, price } = E.priceFor(b, quotes, 'usd');
-  if (!(price > 0)) continue;
-  let v; try { v = E.value(b, price, ctx); } catch { continue; }
-  if (v.matured) continue;
-  lines.push([stamp, b.tk, r(price, 4), r(v.tir, 6), r(v.md, 4), r(v.vt && price / v.vt, 6), q ? q.v : 0].join(','));
+for (const f of E.computeRows(catalog, quotes, indices).rows) {
+  if (!(f.price > 0)) continue;
+  lines.push([stamp, f.tk, r(f.price, 4), r(f.tir, 6), r(f.md, 4), r(f.parity, 6), f.vol].join(','));
 }
 
 const histDir = path.join(dir, 'data', 'history');

@@ -283,20 +283,7 @@ async function load() {
 function setStatus(kind, text) { document.getElementById('dot').className = 'dot ' + kind; document.getElementById('stat').textContent = text; }
 
 /* ---------- Cálculo de todas las filas ---------- */
-function computeAll() {
-  const settle = settlementDate(), ctx = E.makeContext(idx, settle), esp = document.getElementById('esp').value;
-  const rows = [];
-  for (const b of CAT) {
-    const { sym, q, price } = E.priceFor(b, quotes, esp);
-    let v;
-    try { v = E.value(b, price, ctx); } catch (e) { v = { error: e.message }; }
-    if (v.matured) continue;
-    rows.push({ b, sym, q, ...v, tk: b.tk, name: b.name, issuer: b.issuer, mat: b.mat, chg: q ? q.pct_change/100 : null,
-                vol: q ? q.v : 0, parity: v.vt && v.price ? v.price / v.vt : null,
-                nextDate: v.next?.date, nextAmt: v.next?.amt, sov: ['Nación','BCRA'].includes(b.issuer) });
-  }
-  return { rows, ctx, settle };
-}
+const computeAll = () => E.computeRows(CAT, quotes, idx, document.getElementById('esp').value);
 
 /* ---------- Glosario (al pasar el mouse, enfocar o tocar) ---------- */
 const TIRTXT = 'Tasa interna de retorno: el rendimiento anual si comprás hoy al precio de mercado y llegás al vencimiento cobrando todos los pagos.';

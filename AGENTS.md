@@ -9,7 +9,7 @@ Página estática, sin build ni dependencias: HTML y JS plano, Node solo para te
 | Valuación (`engine.js`) | El `case` de ese `kind` y su bloque en `tests/engine.test.js` | Lo usan la página, `snapshot.js` y `export.js` |
 | Análisis (`analysis.js`) | `tests/analysis.test.js` | Recibe las filas ya valuadas; no lee archivos ni pantalla |
 | Condiciones de un bono (`catalog.json`) | Otro bono del mismo `kind` | Dato supuesto: `"ok": false` y el motivo en `notes` |
-| Cálculo de filas | `computeAll` en `index.html`, `snapshot.js` y `export.js` | Está repetido en los tres: el cambio va en todos |
+| Cálculo de filas | `computeRows` en `engine.js` y su bloque en `tests/engine.test.js` | Lo usan la página, `snapshot.js` y `export.js`; estos dos saltean las filas sin precio |
 | Página (`index.html`) | Solo la función que cambia; buscala con grep, son casi mil líneas | Un archivo nuevo de la página se suma al paso "Armar el sitio" del workflow |
 | Datos (`update.py`) | El docstring y quién lee ese JSON | Si una fuente cae, queda el archivo anterior |
 | Campos de `data/latest.*` o `data/history/` | `renderData` en `index.html` | Son datos abiertos que lee gente de afuera: agregá campos al final, sin renombrar ni sacar |

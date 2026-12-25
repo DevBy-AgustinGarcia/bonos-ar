@@ -191,6 +191,34 @@ describe('letras y duales', () => {
     assert.equal(E.value({ ...LECAP, kind: 'dual_tamar_dl' }, 110000, ctxAl('2026-07-01', { ...INDICES, a3500: [['2025-01-01', 1000]] })).leg, 'TAMAR'));
 });
 
+describe('computeRows', () => {
+  const CATALOGO = [
+    { ...ANUAL, tk: 'BUENO', ars: 'BUENO', issuer: 'Nación' },
+    { ...ANUAL, tk: 'SINPRECIO', ars: 'SINPRECIO', issuer: 'Córdoba' },
+    { ...ANUAL, tk: 'ROTO', ars: 'BUENO', amort: [null] },
+    { ...LECAP, tk: 'VENCIDO', ars: 'BUENO', mat: '2026-06-30' },
+  ];
+  const { rows } = conHora('2026-07-01T15:00:00Z', () => E.computeRows(CATALOGO, { BUENO: { c: 84, pct_change: 5, v: 7 } }, INDICES));
+  const fila = tk => rows.find(r => r.tk === tk);
+
+  test('deja afuera sólo los vencidos', () => assert.deepEqual(rows.map(r => r.tk), ['BUENO', 'SINPRECIO', 'ROTO']));
+  test('completa variación, volumen, paridad y emisor soberano', () => {
+    const r = fila('BUENO');
+    // Liquida 02/07/2026: 181 días 30/360 de un cupón de 10 % sobre 100.
+    cerca(r.vt, 100 + 10 * 181 / 360); cerca(r.parity, 84 / (100 + 10 * 181 / 360));
+    cerca(r.chg, 0.05); assert.equal(r.vol, 7); assert.equal(r.sov, true);
+    assert.equal(iso(r.nextDate), '2027-01-01'); cerca(r.nextAmt, 10);
+  });
+  test('sin cotización la fila queda sin precio ni TIR', () => {
+    const r = fila('SINPRECIO');
+    assert.ok(!(r.price > 0)); assert.equal(r.tir, undefined); assert.equal(r.chg, null); assert.equal(r.vol, 0); assert.equal(r.sov, false);
+  });
+  test('un error de cálculo no corta las demás filas y queda sin precio, para que no se publique', () => {
+    const r = fila('ROTO');
+    assert.ok(r.error); assert.ok(!(r.price > 0));
+  });
+});
+
 describe('priceAtYield', () => {
   test('es la inversa de la TIR', () => {
     const ctx = ctxAl('2026-03-15'), v = E.value(ANUAL, 93, ctx);

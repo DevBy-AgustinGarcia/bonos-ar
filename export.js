@@ -11,26 +11,23 @@ const read = f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 const catalog = read('catalog.json'), indices = read('data/indices.json');
 const quotes = Object.fromEntries(read('data/quotes.json').map(q => [q.symbol, q]));
 
-const settle = E.settlementDate(), ctx = E.makeContext(indices, settle);
+const { rows, settle } = E.computeRows(catalog, quotes, indices);
 const r = (v, d) => v == null || !isFinite(v) ? null : +v.toFixed(d);
 
 const bonos = [];
-for (const b of catalog) {
-  const { sym, q, price } = E.priceFor(b, quotes, 'usd');
-  if (!(price > 0)) continue;
-  let v; try { v = E.value(b, price, ctx); } catch { continue; }
-  if (v.matured || v.error) continue;
+for (const f of rows) {
+  if (!(f.price > 0)) continue;
   bonos.push({
-    ticker: b.tk, nombre: b.name, emisor: b.issuer, grupo: b.group,
-    moneda_precio: v.unit, especie: sym || null,
-    precio: r(price, 4), variacion_dia: q ? r(q.pct_change / 100, 6) : null,
-    valor_tecnico: r(v.vt, 4), paridad: r(v.vt && price / v.vt, 6),
-    tir: r(v.tir, 6), tir_tipo: v.tirKind || null,
-    duration_mod: r(v.md, 4), dias_al_vto: v.days ?? null, vencimiento: b.mat || null,
-    tna: r(v.tna, 6), tem: r(v.tem, 6), pata: v.leg || null,
-    cupon_pct: r(v.rate, 4),
-    proximo_pago: v.next?.date ? E.iso(v.next.date) : null, proximo_monto: r(v.next?.amt, 4),
-    volumen: q ? q.v : 0,
+    ticker: f.tk, nombre: f.name, emisor: f.issuer, grupo: f.b.group,
+    moneda_precio: f.unit, especie: f.sym || null,
+    precio: r(f.price, 4), variacion_dia: r(f.chg, 6),
+    valor_tecnico: r(f.vt, 4), paridad: r(f.parity, 6),
+    tir: r(f.tir, 6), tir_tipo: f.tirKind || null,
+    duration_mod: r(f.md, 4), dias_al_vto: f.days ?? null, vencimiento: f.mat || null,
+    tna: r(f.tna, 6), tem: r(f.tem, 6), pata: f.leg || null,
+    cupon_pct: r(f.rate, 4),
+    proximo_pago: f.nextDate ? E.iso(f.nextDate) : null, proximo_monto: r(f.nextAmt, 4),
+    volumen: f.vol,
   });
 }
 

@@ -197,9 +197,26 @@
     return { sym, q, price };
   }
 
+  // Todas las filas del catálogo ya valuadas, sin los vencidos. Los bonos sin precio o con error de cálculo quedan
+  // (la página los muestra con guiones); quien publica datos se queda con los que tienen price > 0.
+  function computeRows(catalog, quotes, indices, esp = 'usd') {
+    const settle = settlementDate(), ctx = makeContext(indices, settle);
+    const rows = [];
+    for (const b of catalog) {
+      const { sym, q, price } = priceFor(b, quotes, esp);
+      let v;
+      try { v = value(b, price, ctx); } catch (e) { v = { error: e.message }; }
+      if (v.matured) continue;
+      rows.push({ b, sym, q, ...v, tk: b.tk, name: b.name, issuer: b.issuer, mat: b.mat, chg: q ? q.pct_change / 100 : null,
+                  vol: q ? q.v : 0, parity: v.vt && v.price ? v.price / v.vt : null,
+                  nextDate: v.next?.date, nextAmt: v.next?.amt, sov: ['Nación', 'BCRA'].includes(b.issuer) });
+    }
+    return { rows, ctx, settle };
+  }
+
   // Precio (por 100 VN, en la moneda del precio) que corresponde a una TIR efectiva anual y, sobre el flujo de value().
   const priceAtYield = (flows, y, settle) => flows.reduce((s, f) => s + f.amt / Math.pow(1 + y, days(settle, f.date) / 365), 0);
 
-  const api = { value, priceAtYield, makeContext, couponFlows, addBD, days360, D, iso, px, settlementDate, priceFor };
+  const api = { value, priceAtYield, makeContext, couponFlows, addBD, days360, D, iso, px, settlementDate, priceFor, computeRows };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BondEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

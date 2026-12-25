@@ -33,7 +33,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
-        with: { node-version: "20" }
+        with: { node-version: "24" }
+
+      # Si fallan no se guarda ni se publica nada: el sitio queda con la última versión buena.
+      - name: Tests
+        run: node --test tests/*.test.js
 
       - name: Bajar cotizaciones e índices
         run: python update.py
@@ -53,8 +57,13 @@ jobs:
           git add data
           git diff --cached --quiet || git commit -m "Datos $(date -u +'%Y-%m-%d %H:%M') UTC" && git push
 
+      - name: Armar el sitio (solo lo que usa la página)
+        run: |
+          mkdir _site
+          cp -r index.html engine.js analysis.js catalog.json data _site/
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with: { path: "." }
+        with: { path: _site }
       - id: deploy
         uses: actions/deploy-pages@v4

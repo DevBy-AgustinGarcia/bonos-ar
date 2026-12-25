@@ -58,7 +58,7 @@ Termina cuando cada diferencia está explicada por un criterio.
 
 ## 5. Pantalla
 
-Solo si cambió algo que se ve: `index.html`, `analysis.js` o un valor que la página muestra.
+Solo si cambió algo que se ve: `index.html`, `js/`, `analysis.js` o un valor que la página muestra.
 
 1. Levantá `panel-bonos` de `.claude/launch.json`. Después de editar, recargá con `location.reload()`: cambiar solo el hash deja el código viejo.
 2. Recorré las pestañas afectadas y leé el valor o el texto con JS o con el texto de la página. Sacá una captura solo si el criterio es visual, y ahí mirá también el ancho de celular.

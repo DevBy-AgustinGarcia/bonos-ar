@@ -10,9 +10,9 @@ Página estática, sin build ni dependencias: HTML y JS plano, Node solo para te
 | Análisis (`analysis.js`) | `tests/analysis.test.js` | Recibe las filas ya valuadas; no lee archivos ni pantalla |
 | Condiciones de un bono (`catalog.json`) | Otro bono del mismo `kind` | Dato supuesto: `"ok": false` y el motivo en `notes` |
 | Cálculo de filas | `computeRows` en `engine.js` y su bloque en `tests/engine.test.js` | Lo usan la página, `snapshot.js` y `export.js`; estos dos saltean las filas sin precio |
-| Página (`index.html`) | Solo la función que cambia; buscala con grep, son casi mil líneas | Un archivo nuevo de la página se suma al paso "Armar el sitio" del workflow |
+| Página (`index.html` y `js/`) | Solo el archivo de `js/` de esa pestaña (lista en el README) | Son scripts comunes que comparten variables globales: el orden de carga en `index.html` importa. Un archivo nuevo en `js/` se suma ahí; uno fuera de `js/`, también al paso "Armar el sitio" del workflow |
 | Datos (`update.py`) | El docstring y quién lee ese JSON | Si una fuente cae, queda el archivo anterior |
-| Campos de `data/latest.*` o `data/history/` | `renderData` en `index.html` | Son datos abiertos que lee gente de afuera: agregá campos al final, sin renombrar ni sacar |
+| Campos de `data/latest.*` o `data/history/` | `renderData` en `js/datos-abiertos.js` | Son datos abiertos que lee gente de afuera: agregá campos al final, sin renombrar ni sacar |
 
 ## Comandos
 

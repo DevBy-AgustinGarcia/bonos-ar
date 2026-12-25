@@ -19,7 +19,17 @@ Abrir http://localhost:8020. No necesita instalar nada (sólo Python 3).
 - `.github/workflows/actualizar.yml`: en GitHub corre lo mismo cada 15 min en horario de mercado y publica en Pages.
 - `engine.js`: cálculo de flujos, valor técnico y TIR por tipo de instrumento.
 - `catalog.json`: condiciones de emisión de cada instrumento, armadas a partir de las fichas técnicas de BYMA. Los que tienen `"ok": false` tienen algún dato supuesto (ver `notes`).
-- `index.html`: la página.
+- `index.html`: la estructura y los estilos de la página. Su código está en `js/`:
+  - `estado.js`: secciones, estado compartido, riesgo país publicado y formato de números y fechas.
+  - `datos.js`: descarga de cotizaciones e índices.
+  - `ayuda.js`: glosario y globos de ayuda.
+  - `tabla.js`: favoritos, columnas, `render` (dibuja la pestaña activa) y gráfico principal.
+  - `analisis.js`, `escenarios.js`, `comparar.js`: pantalla de esas pestañas (los cálculos están en `analysis.js`).
+  - `calendario.js`: exportar CSV y calendario de pagos.
+  - `ficha.js`: ficha de cada bono e historial.
+  - `datos-abiertos.js`: pestaña Datos.
+  - `filtros.js`: filtros y link compartible.
+  - `inicio.js`: eventos generales y primera carga.
 
 ## Supuestos
 
